@@ -1,0 +1,53 @@
+name: compile
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compile:
+    name: Compile with Gradle
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Cache Loom artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            **/.gradle/loom-cache
+            **/.gradle/loom-cache-remapped-mods
+          key: ${{ runner.os }}-loom-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-loom-
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-cleanup: always
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Compile
+        run: ./gradlew -I init.gradle build --stacktrace
+
+      - name: Upload compiled jars
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxy-compiled-jars
+          path: |
+            build/libs/*.jar
+            versions/**/build/libs/*.jar
+          if-no-files-found: error
